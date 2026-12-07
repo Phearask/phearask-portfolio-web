@@ -205,9 +205,10 @@
           <span id="worldThemeText" class="hidden sm:inline">NIGHT</span>
         </button>
 
-        <!-- Minecraft 8-Bit Sound Effects Toggle -->
-        <button id="soundToggleBtn" onclick="toggleMcAudio()" title="បិទ/បើកសំឡេងហ្គេម" class="mc-btn px-3 py-2 bg-studio-surface text-mc-diamond text-xs font-display font-bold flex items-center gap-1 cursor-pointer">
-          <span id="soundIcon">🔊</span>
+        <!-- Minecraft Ambient Background Music Toggle -->
+        <button id="bgmToggleBtn" onclick="toggleBgm()" title="បិទ/បើកភ្លេងកំដរអារម្មណ៍ (Minecraft Piano BGM)" class="mc-btn px-3 py-2 bg-studio-surface text-mc-grass text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer">
+          <span id="bgmIcon">🎵</span>
+          <span id="bgmText" class="hidden sm:inline">BGM</span>
         </button>
 
         <!-- Hidden Admin Mode Button (Appears ONLY when unlocked via Ctrl+Shift+A or ?admin) -->
@@ -1228,6 +1229,119 @@
       localStorage.setItem(STORAGE_KEYS.SOUND, isSoundEnabled ? 'true' : 'false');
       document.getElementById('soundIcon').textContent = isSoundEnabled ? '🔊' : '🔇';
       if (isSoundEnabled) playMcSound('xp');
+    }// =========================================================
+    // MINECRAFT AMBIENT PIANO BGM SYNTHESIZER (C418 STYLE)
+    // =========================================================
+    let isBgmPlaying = false;
+    let bgmTimer = null;
+    let bgmStep = 0;
+
+    // Gentle peaceful F-major7 / C-major9 ambient notes (C418 Sweden-inspired progression)
+    const mcChordProgression = [
+      [174.61, 220.00, 261.63, 329.63], // Fmaj7 (F3, A3, C4, E4)
+      [130.81, 196.00, 246.94, 293.66], // Cmaj9 (C3, G3, B3, D4)
+      [220.00, 261.63, 329.63, 392.00], // Am7   (A3, C4, E4, G4)
+      [196.00, 246.94, 293.66, 392.00]  // G6    (G3, B3, D4, G4)
+    ];
+
+    function playAmbientPianoNote(freq, duration = 3.2, volume = 0.045) {
+      if (!isBgmPlaying) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+
+        // Warm soft electric/felt piano tone
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq * 2, now); // Soft octave harmonic
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(950, now);
+
+        // Smooth attack & long peaceful release
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        const subGain = audioCtx.createGain();
+        subGain.gain.setValueAtTime(0.22, now);
+
+        osc1.connect(filter);
+        osc2.connect(subGain);
+        subGain.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + duration);
+        osc2.stop(now + duration);
+      } catch (e) {}
+    }
+
+    function scheduleNextAmbientNote() {
+      if (!isBgmPlaying) return;
+      const chord = mcChordProgression[Math.floor(bgmStep / 4) % mcChordProgression.length];
+      const noteFreq = chord[bgmStep % chord.length];
+
+      playAmbientPianoNote(noteFreq, 3.8, 0.048);
+
+      // Occasional high sparkle melody note
+      if (bgmStep % 3 === 1) {
+        const highNote = chord[(bgmStep + 2) % chord.length] * 2;
+        setTimeout(() => playAmbientPianoNote(highNote, 3.0, 0.025), 650);
+      }
+
+      bgmStep++;
+      const nextDelay = 1650 + Math.floor(Math.random() * 600); // Natural human timing
+      bgmTimer = setTimeout(scheduleNextAmbientNote, nextDelay);
+    }
+
+    function startBgm() {
+      if (isBgmPlaying) return;
+      isBgmPlaying = true;
+      updateBgmButtonUI();
+      scheduleNextAmbientNote();
+    }
+
+    function stopBgm() {
+      isBgmPlaying = false;
+      if (bgmTimer) clearTimeout(bgmTimer);
+      updateBgmButtonUI();
+    }
+
+    function toggleBgm() {
+      if (isBgmPlaying) {
+        stopBgm();
+        showToast('បានបិទភ្លេងកំដរអារម្មណ៍ (BGM Off)');
+      } else {
+        startBgm();
+        showToast('កំពុងលេងភ្លេងព្យាណូ Minecraft (BGM On)');
+      }
+    }
+
+    function updateBgmButtonUI() {
+      const btn = document.getElementById('bgmToggleBtn');
+      const icon = document.getElementById('bgmIcon');
+      if (!btn || !icon) return;
+      if (isBgmPlaying) {
+        btn.classList.add('bg-mc-grass', 'text-white');
+        btn.classList.remove('bg-studio-surface', 'text-mc-grass');
+        icon.textContent = '🎶';
+      } else {
+        btn.classList.remove('bg-mc-grass', 'text-white');
+        btn.classList.add('bg-studio-surface', 'text-mc-grass');
+        icon.textContent = '🎵';
+      }
     }
 
     // =========================================================
@@ -2257,6 +2371,13 @@
     initWorldTheme();
     loadSavedState();
     renderProjects('all');
+    // Auto-start gentle Minecraft piano on first user interaction
+    document.addEventListener('pointerdown', function initFirstAudio() {
+      if (!isBgmPlaying && localStorage.getItem('phearask_bgm_muted') !== 'true') {
+        startBgm();
+      }
+      document.removeEventListener('pointerdown', initFirstAudio);
+    }, { once: true });
 
     if (new URLSearchParams(window.location.search).has('admin')) {
       handleAdminButtonClick();
