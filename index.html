@@ -2275,19 +2275,26 @@
 
     function handleContactSubmit(e) {
       e.preventDefault();
-      e.target.reset();
-      showToast('សាររបស់អ្នកត្រូវបានផ្ញើដោយជោគជ័យ! ភារៈ នឹងឆ្លើយតបឆាប់ៗ។');
-    }
+      const form = e.target;
+      const inputs = form.querySelectorAll('input');
+      const name = inputs[0]?.value.trim() || '';
+      const contactInfo = inputs[1]?.value.trim() || '';
+      const projectType = form.querySelector('select')?.value || '';
+      const message = form.querySelector('textarea')?.value.trim() || '';
 
-    function copyEmail() {
-      const email = document.getElementById('emailText').textContent.trim();
-      const tempInput = document.createElement('input');
-      tempInput.value = email;
-      document.body.appendChild(tempInput);
-      tempInput.select();
-      document.execCommand('copy');
-      document.body.removeChild(tempInput);
-      showToast('បានចម្លងអ៊ីមែល៖ ' + email);
+      const text = [
+        'សួស្តីបង ភារៈ! ខ្ញុំចង់សាកសួរអំពីគម្រោង៖',
+        `• ឈ្មោះ៖ ${name}`,
+        `• ទំនាក់ទំនង៖ ${contactInfo}`,
+        `• សេវាកម្ម៖ ${projectType}`,
+        `• ព័ត៌មានលម្អិត៖ ${message}`
+      ].join('\n');
+
+      const telegramUrl = `https://t.me/phearask?text=${encodeURIComponent(text)}`;
+      window.open(telegramUrl, '_blank', 'noopener,noreferrer');
+
+      form.reset();
+      showToast('កំពុងបើក Telegram ដើម្បីផ្ញើសារទៅកាន់ ភារៈ...');
     }
 
     function showToast(message) {
